@@ -1373,7 +1373,14 @@ class _OffsetBox extends StatelessWidget {
     final extra = mo.dbl('month_extra_hours');
     final possible = mo.dbl('offset_possible_hours');
     final ot = mo.flag('overtime_paid');
-    final explain = 'This month: ${hh(missing)} h missing, ${hh(extra)} h extra'
+    final offDays = mo.strOrNull('overtime_scope') == 'OffDays';
+    final explain = offDays
+        ? 'This month: ${hh(missing)} h missing, ${hh(extra)} h extra. The card pays days off only: '
+            '${hh(mo.dbl('offday_extra_hours'))} h worked on days off (${hh(mo.dbl('offday_cover_hours'))} h cover missing hours automatically, '
+            '${hh(mo.dbl('offday_paid_hours'))} h paid). '
+            'On: the ${hh(mo.dbl('workday_extra_hours'))} h extra on working days also cover what is still missing'
+            '${possible > 0 ? ' (${hh(possible)} h now)' : ''}. Off: they are not paid. Breakdowns are never covered.'
+        : 'This month: ${hh(missing)} h missing, ${hh(extra)} h extra'
         '${possible > 0 ? ' (${hh(possible)} h can cover missing hours now)' : ''}. '
         'On: each extra hour covers one missing hour (paid back at the hourly price), and is not paid as overtime. '
         'Off: the missing hours stay deducted and the extra hours are ${ot ? 'paid as overtime' : 'not paid (overtime off) but kept: they can still cover missing hours in a later invoice of this month'}. '
@@ -1428,7 +1435,12 @@ String _monthText(Json mo, String cur) {
   final used = [
     if (mo.dbl('offset_hours') != 0) '${hh(mo.dbl('offset_hours'))} h cover missing hours',
     if (mo.dbl('overtime_hours') != 0) '${hh(mo.dbl('overtime_hours'))} h paid as overtime x ${(mo.dblOrNull('overtime_price') ?? h).toStringAsFixed(2)}',
-    if (mo.dbl('unpaid_extra_hours') > 0) '${hh(mo.dbl('unpaid_extra_hours'))} h kept unpaid (overtime off) — they can still cover missing hours later this month',
+    if (mo.strOrNull('overtime_scope') == 'OffDays')
+      '${hh(mo.dbl('offday_extra_hours'))} h worked on days off (${hh(mo.dbl('offday_cover_hours'))} h cover missing hours, ${hh(mo.dbl('offday_paid_hours'))} h paid) — card pays days off only',
+    if (mo.dbl('unpaid_extra_hours') > 0)
+      mo.strOrNull('overtime_scope') == 'OffDays'
+          ? '${hh(mo.dbl('unpaid_extra_hours'))} h extra on working days not paid (days off only) — they can still cover missing hours later this month'
+          : '${hh(mo.dbl('unpaid_extra_hours'))} h kept unpaid (overtime off) — they can still cover missing hours later this month',
   ];
   final before = mo.obj('used_before');
   return '${Fmt.monthLabel(mo.str('month'))}: ${exception.isEmpty ? 'normal month' : 'EXCEPTION: ${exception.join(', ')}'} · '

@@ -714,7 +714,8 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
                         kv(c.str('billing_mode') == 'Monthly' ? 'Hours per day' : 'Std h/day', c.str('standard_hours_per_day')),
                         if (c.strOrNull('min_billable_hours_per_day') != null && c.str('billing_mode') != 'Monthly') kv('Min h/day', c.str('min_billable_hours_per_day')),
                         if (c.str('billing_mode') == 'Monthly')
-                          kv('Overtime', c.strOrNull('overtime_rate') != null ? '${c.str('overtime_rate')} / h' : 'month hourly price')
+                          kv('Overtime', !c.flag('overtime_enabled') ? 'no'
+                              : '${c.strOrNull('overtime_scope') == 'OffDays' ? 'days off only · ' : ''}${c.strOrNull('overtime_rate') != null ? '${c.str('overtime_rate')} / h' : 'month hourly price'}')
                         else
                           kv('Overtime', c.flag('overtime_enabled') ? (c.strOrNull('overtime_rate') != null ? c.str('overtime_rate') : '×${c.str('overtime_multiplier')}') : 'no'),
                         kv('Standby', '${c.str('standby_billable_pct')}%'),

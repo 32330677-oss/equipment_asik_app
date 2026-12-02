@@ -62,7 +62,9 @@ class _RateCardFormScreenState extends State<RateCardFormScreen> {
   final _stdHours = TextEditingController(text: '8');
   bool _ot = false;
   // Monthly (11 Oct 2026): pay overtime or not (default ON for a new card), and what the monthly price is divided by
-  bool _monthlyOt = true;
+  // 2 Dec 2026: 'No' | 'All' (every extra hour) | 'OffDays' (only hours worked on days off, after covering missing hours)
+  String _monthlyOtMode = 'All';
+  bool get _monthlyOt => _monthlyOtMode != 'No';
   final _otThreshold = TextEditingController();
   final _otRate = TextEditingController();
   final _otMult = TextEditingController(text: '1');
@@ -125,7 +127,7 @@ class _RateCardFormScreenState extends State<RateCardFormScreen> {
       _monthly.text = t('monthly_rate');
       _stdHours.text = t('standard_hours_per_day');
       _ot = c.flag('overtime_enabled');
-      _monthlyOt = c.flag('overtime_enabled');
+      _monthlyOtMode = !c.flag('overtime_enabled') ? 'No' : (c.strOrNull('overtime_scope') == 'OffDays' ? 'OffDays' : 'All');
       _otThreshold.text = t('overtime_threshold_hours');
       _otRate.text = t('overtime_rate');
       _otMult.text = t('overtime_multiplier');
@@ -206,6 +208,8 @@ class _RateCardFormScreenState extends State<RateCardFormScreen> {
       // Monthly: overtime (hours above the hours due) is paid only when switched on, at the overtime price typed or,
       // empty, at the month's hourly price. Off: the extra hours are not paid.
       'overtime_enabled': _mode == 'Monthly' ? _monthlyOt : _ot,
+      // Monthly: which extra hours are paid; any other mode (and "No"): All = as every card before
+      'overtime_scope': _mode == 'Monthly' && _monthlyOtMode == 'OffDays' ? 'OffDays' : 'All',
       'overtime_threshold_hours': _mode != 'Monthly' && _ot ? numOrNull(_otThreshold) : null,
       'overtime_rate': (_mode == 'Monthly' && _monthlyOt) || (_mode != 'Monthly' && _ot) ? numOrNull(_otRate) : null,
       // Monthly: the price is divided by the working days of the actual month, or by a fixed number of days (e.g. 26)
@@ -459,14 +463,24 @@ class _RateCardFormScreenState extends State<RateCardFormScreen> {
                       '(same contract, same dates, from the 1st of a month); each shift is then billed as its own monthly contract.'
                   : null),
           if (_mode == 'Monthly') _section('Overtime', [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _monthlyOt,
-              onChanged: (v) => setState(() => _monthlyOt = v),
-              title: const Text('Pay overtime'),
-              subtitle: Text(_monthlyOt
-                  ? 'Hours above the hours due of the month are paid'
-                  : 'Hours above the hours due are NOT paid (shown on the invoice as unpaid extra hours)'),
+            const Text('Pay overtime', style: TextStyle(fontWeight: FontWeight.w600)),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'No', label: Text('No')),
+                ButtonSegment(value: 'All', label: Text('All extra hours')),
+                ButtonSegment(value: 'OffDays', label: Text('Days off only')),
+              ],
+              selected: {_monthlyOtMode},
+              onSelectionChanged: (v) => setState(() => _monthlyOtMode = v.first),
+            ),
+            Text(
+              switch (_monthlyOtMode) {
+                'No' => 'Hours above the hours due are NOT paid (shown on the invoice as unpaid extra hours)',
+                'OffDays' => 'Only hours worked on days off (Fridays) are paid: they first cover the missing hours of the month, '
+                    'the rest is paid. Extra hours on working days are NOT paid.',
+                _ => 'Hours above the hours due of the month are paid',
+              },
+              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
             ),
             if (_monthlyOt) textField(_otRate, 'Overtime price per hour', number: true, hint: 'empty = the hourly price of the month'),
           ]),
@@ -661,7 +675,7 @@ class _RateCardFormScreenState extends State<RateCardFormScreen> {
                   '${mo.str('month')}: divided by ${mo.str('divisor', mo.str('working_days'))} working days · hourly price ${mo.dbl('hourly_price').toStringAsFixed(3)} · '
                   'missing ${mo.dbl('month_missing_hours').toStringAsFixed(2)} h · extra ${mo.dbl('month_extra_hours').toStringAsFixed(2)} h · '
                   '${mo.dbl('offset_hours') > 0 ? 'extra hours covering missing hours ${mo.dbl('offset_hours').toStringAsFixed(2)} h · ' : ''}'
-                  '${mo.dbl('overtime_hours') > 0 ? 'overtime ${mo.dbl('overtime_hours').toStringAsFixed(2)} h' : mo.dbl('unpaid_extra_hours') > 0 ? '${mo.dbl('unpaid_extra_hours').toStringAsFixed(2)} extra h NOT paid (overtime off)' : 'no overtime'}',
+                  '${mo.dbl('overtime_hours') > 0 ? 'overtime ${mo.dbl('overtime_hours').toStringAsFixed(2)} h' : mo.dbl('unpaid_extra_hours') > 0 ? '${mo.dbl('unpaid_extra_hours').toStringAsFixed(2)} extra h NOT paid (${mo.strOrNull('overtime_scope') == 'OffDays' ? 'days off only' : 'overtime off'})' : 'no overtime'}',
                   style: const TextStyle(fontSize: 12.5),
                 ),
               ),

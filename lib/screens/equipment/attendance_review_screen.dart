@@ -26,6 +26,10 @@ class _AttendanceReviewScreenState extends State<AttendanceReviewScreen> {
   String _to = Fmt.today();
   final Set<int> _selected = {};
   bool _busy = false;
+  static const _pageSize = 200;
+  int _page = 1;
+  int _total = 0;
+  bool _loadingMore = false;
 
   @override
   void initState() {
@@ -36,16 +40,37 @@ class _AttendanceReviewScreenState extends State<AttendanceReviewScreen> {
   Future<void> _load() async {
     setState(() { _s.loading = true; _s.error = null; });
     try {
-      final r = await Api.I.request('GET', '/equipment/admin/attendance', query: {
-        'status': _status, 'anomaly': _anomaly, 'paper_status': _paper, 'from': _from, 'to': _to, 'page_size': 200, if (_lateOnly) 'late': 'only',
-      });
+      final r = await Api.I.request('GET', '/equipment/admin/attendance', query: _query(1));
       _s.data = asJsonList(r['data']);
+      _page = 1;
+      _total = asJson(r['meta']).intv('total');
       _counts = asJson(r['meta']).obj('counts');
       _selected.removeWhere((id) => !_s.data!.any((x) => x.intv('eq_attendance_id') == id));
     } catch (e) {
       _s.error = e;
     }
     if (mounted) setState(() => _s.loading = false);
+  }
+
+  Map<String, dynamic> _query(int page) => {
+        'status': _status, 'anomaly': _anomaly, 'paper_status': _paper, 'from': _from, 'to': _to,
+        'page': page, 'page_size': _pageSize, if (_lateOnly) 'late': 'only',
+      };
+
+  /// Fetches the next page (older days) and adds it under the rows already shown.
+  Future<void> _loadMore() async {
+    setState(() => _loadingMore = true);
+    try {
+      final r = await Api.I.request('GET', '/equipment/admin/attendance', query: _query(_page + 1));
+      final more = asJsonList(r['data']);
+      final seen = (_s.data ?? <Json>[]).map((x) => x.intv('eq_attendance_id')).toSet();
+      _s.data = [...?_s.data, ...more.where((x) => !seen.contains(x.intv('eq_attendance_id')))];
+      _page += 1;
+      _total = asJson(r['meta']).intv('total');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+    if (mounted) setState(() => _loadingMore = false);
   }
 
   Future<void> _approve() async {
@@ -218,6 +243,21 @@ class _AttendanceReviewScreenState extends State<AttendanceReviewScreen> {
               ),
           ],
         ),
+        if (_s.data != null && _s.error == null && rows.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            Text('Showing ${rows.length} of $_total', style: const TextStyle(color: AppColors.muted)),
+            const Spacer(),
+            if (rows.length < _total)
+              OutlinedButton.icon(
+                onPressed: _loadingMore ? null : _loadMore,
+                icon: _loadingMore
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.expand_more_rounded),
+                label: Text('Load more (${_total - rows.length} older)'),
+              ),
+          ]),
+        ],
         if (admin && submittedRows.isNotEmpty && _selected.isEmpty) ...[
           const SizedBox(height: 10),
           Align(
